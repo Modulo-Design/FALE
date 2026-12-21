@@ -132,7 +132,15 @@ export interface PlayoffTeamResult {
   governorName: string;
   points: number;
   won: boolean;
+  /** Playoff seed, where the seeding is known. */
+  seed?: number;
 }
+
+/**
+ * Where a real bracket game stands: decided, scored but not yet decided (the
+ * week is being played), or not started. Projected brackets leave it unset.
+ */
+export type PlayoffMatchupStatus = "final" | "live" | "upcoming";
 
 export interface PlayoffMatchupResult {
   round: number;
@@ -140,6 +148,7 @@ export interface PlayoffMatchupResult {
   /** Sleeper placement marker: 1 = championship game, 3 = third-place game. */
   placement?: number;
   isBye?: boolean;
+  status?: PlayoffMatchupStatus;
   /** True for a simulated matchup that has not been played yet. */
   projected?: boolean;
   teams: PlayoffTeamResult[];
@@ -167,6 +176,33 @@ export interface PlayoffBracket {
   /** False for a bracket that is still in progress or purely projected. */
   complete: boolean;
   projected?: boolean;
+  /** Every team's points across the playoff weeks. Absent for projected brackets. */
+  pointsTally?: PlayoffPointsTally;
+}
+
+export interface PlayoffPointsRow {
+  rosterId: number;
+  governorName: string;
+  /** In the playoff field. Everyone else is in the race for the compensatory pick. */
+  inPlayoffs: boolean;
+  seed?: number;
+  /** Points per playoff week, in `PlayoffPointsTally.weeks` order; null until the week is played. */
+  weekly: (number | null)[];
+  total: number;
+}
+
+/**
+ * Points scored over the playoff weeks by every team, bracket or not. The
+ * highest-scoring team outside the playoff field earns the compensatory 2.15
+ * pick in the rookie draft.
+ */
+export interface PlayoffPointsTally {
+  /** The playoff weeks -- one per bracket round, so Sleeper's post-bracket week is not counted. */
+  weeks: number[];
+  /** The week being played right now, if one is. Its figures are provisional. */
+  liveWeek?: number;
+  /** Sorted by total, highest first. */
+  rows: PlayoffPointsRow[];
 }
 
 // ---------------------------------------------------------------------------
