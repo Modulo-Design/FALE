@@ -12,7 +12,7 @@ import { VP_LEGEND, vpColor } from "./vp-colors";
 
 const VPChart = dynamic(() => import("./VPChart"), { ssr: false });
 
-import { isFinaleWeek } from "@/lib/config";
+import { CURRENT_SEASON, isFinaleWeek } from "@/lib/config";
 import { resolveLiveView, teamsForView, type LiveView } from "@/lib/standings-view";
 import { useStoredChoice } from "@/lib/use-stored-choice";
 import type { SeasonStandings } from "@/lib/types";
@@ -151,7 +151,11 @@ export default function Dashboard({ data }: Props) {
           <>
             <PlayoffBracket bracket={playoffs} />
             {playoffs.pointsTally && playoffs.rounds.length > 0 && (
-              <PlayoffPointsRace tally={playoffs.pointsTally} complete={playoffs.complete} />
+              <PlayoffPointsRace
+                tally={playoffs.pointsTally}
+                complete={playoffs.complete}
+                awardsPick={season === CURRENT_SEASON}
+              />
             )}
           </>
         ) : (

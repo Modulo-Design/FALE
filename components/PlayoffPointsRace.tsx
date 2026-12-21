@@ -6,6 +6,12 @@ interface Props {
   tally: PlayoffPointsTally;
   /** True once the bracket is decided, so the leader has earned the pick rather than leads for it. */
   complete: boolean;
+  /**
+   * Whether this season's table names a 2.15 winner. Only the season in
+   * progress does: the pick is not recorded for past seasons, so their tables
+   * show the scoring alone.
+   */
+  awardsPick: boolean;
 }
 
 const fmt = (n: number) => n.toFixed(2);
@@ -43,11 +49,11 @@ function WeekCells({
  * highest-scoring team outside the playoff field a compensatory 2.15 pick in
  * the rookie draft; playoff teams are listed for reference but not ranked.
  */
-export default function PlayoffPointsRace({ tally, complete }: Props) {
+export default function PlayoffPointsRace({ tally, complete, awardsPick }: Props) {
   const { weeks, liveWeek, rows } = tally;
   const anyPlayed = rows.some((r) => r.weekly.some((p) => p != null));
   const contenders = rows.filter((r) => !r.inPlayoffs);
-  const leader = anyPlayed ? contenders[0] : undefined;
+  const leader = anyPlayed && awardsPick ? contenders[0] : undefined;
   const runnerUp = contenders[1];
   // A tie at the top is shared until someone separates.
   const leaders = leader ? contenders.filter((r) => r.total === leader.total) : [];
