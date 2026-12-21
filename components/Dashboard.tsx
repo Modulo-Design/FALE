@@ -6,6 +6,7 @@ import LiveWeekBanner from "./LiveWeekBanner";
 import StandingsTable from "./StandingsTable";
 import WeeklyVPGrid from "./WeeklyVPGrid";
 import PlayoffBracket from "./PlayoffBracket";
+import PlayoffPointsRace from "./PlayoffPointsRace";
 import PlayoffProjections from "./PlayoffProjections";
 import { VP_LEGEND, vpColor } from "./vp-colors";
 
@@ -147,7 +148,12 @@ export default function Dashboard({ data }: Props) {
         (projections ? (
           <PlayoffProjections projections={projections} />
         ) : playoffs ? (
-          <PlayoffBracket bracket={playoffs} />
+          <>
+            <PlayoffBracket bracket={playoffs} />
+            {playoffs.pointsTally && playoffs.rounds.length > 0 && (
+              <PlayoffPointsRace tally={playoffs.pointsTally} complete={playoffs.complete} />
+            )}
+          </>
         ) : (
           <p className="text-sm text-gray-500 dark:text-gray-400">No playoff data available for this season.</p>
         ))}

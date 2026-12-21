@@ -428,6 +428,7 @@ export function projectedBracket(
     governorName: byRoster.get(seed.rosterId)?.governorName ?? seed.governorName,
     points: 0,
     won,
+    seed: seed.seed,
   });
 
   // Round 1: byes are single-team slots, which is what keeps the round a power

@@ -49,7 +49,8 @@ Run locally: `npm run dev` (port 3000). Before pushing: `npm run typecheck && np
 | `components/LiveWeekBanner.tsx` | Week-in-progress notice and the Final / Including projections switch shared by Standings, VP Breakdown and Weekly Grid |
 | `components/VPChart.tsx` | VP Breakdown tab |
 | `components/WeeklyVPGrid.tsx` | Weekly Grid tab |
-| `components/PlayoffBracket.tsx` | Playoffs tab — absolutely-positioned bracket with drawn connectors |
+| `components/PlayoffBracket.tsx` | Playoffs tab — fixed-height cards on a slot grid, SVG connectors, seeds, live/bye/TBD states |
+| `components/PlayoffPointsRace.tsx` | Playoff-weeks scoring — the race for the compensatory 2.15 pick |
 | `components/HistoricalStats.tsx` | All-time stats table |
 | `components/Podium.tsx` | 1st/2nd/3rd beside a completed bracket |
 | `components/PlayoffProjections.tsx` | Odds table, seed heatmap, projected bracket — all re-run on the playoff machine's picks |
@@ -82,6 +83,8 @@ Run locally: `npm run dev` (port 3000). Before pushing: `npm run typecheck && np
 - **Round 1:** the top seeds get byes (1 seed with a 7-team field, 1 and 2 with a 6-team field); everyone else pairs highest against lowest — 2v7, 3v6, 4v5.
 - **Later rounds re-seed:** the top surviving seed always draws the lowest.
 - **Third place** is the **better-seeded losing semi-finalist**. Sleeper generates a third-place game, but the league treats it as an exhibition — Eli won it in 2020 and Chris in 2022, yet Sam and DanK are the recorded third-place finishers.
+- **Compensatory pick 2.15:** the highest-scoring team *outside* the playoff field, over the playoff weeks (one per bracket round — not Sleeper's post-bracket week), earns pick 2.15 in the rookie draft. `PlayoffBracket.pointsTally` (built by `buildPointsTally` in `lib/playoffs.ts`) carries every team's weekly points; the week being played shows provisionally.
+- **A bracket in progress** carries `status` per matchup (`final` / `live` / `upcoming`). Sleeper's winners bracket also holds placement games (3rd, 5th) in the same rounds; `buildPlayoffBracket` drops them and caps each round at half the slots of the one before, so the bracket is always 4/2/1. Undecided round-1 slots are laid out in seeded order (1, 4v5, 3v6, 2v7).
 - **Not every post-season game is a playoff game.** Sleeper schedules all 14 rosters every playoff week and posts one more week after the bracket ends, with scores but no pairings at all. `Game.postseason` in `lib/history.ts` sorts them into `bracket` / `consolation` / `exhibition` from the winners bracket; `isCounting` is the filter every all-time figure uses, so only real bracket games count. Round names come from `lib/rounds.ts` — never from a week number.
 
 ## Playoff projections

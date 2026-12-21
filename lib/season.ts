@@ -311,13 +311,10 @@ export async function fetchSeasonStandings(
   const nflState: SleeperNflState | null =
     season === CURRENT_SEASON ? await getNflState().catch(() => null) : null;
 
-  const [league, rosters, users, playoffs] = await Promise.all([
+  const [league, rosters, users] = await Promise.all([
     getLeague(leagueId),
     getRosters(leagueId),
     getUsers(leagueId),
-    includePlayoffs
-      ? fetchPlayoffBracket(leagueId, season).catch(() => undefined)
-      : Promise.resolve(undefined),
   ]);
 
   const userMap = new Map(users.map((u) => [u.user_id, u]));
@@ -394,15 +391,25 @@ export async function fetchSeasonStandings(
   // The same table with the live week projected forward instead of frozen
   // mid-Sunday. Best-effort: when Sleeper has no projections to give, the
   // field is simply absent and the table offers only Final and Including.
-  const projectedLive = await buildProjectedLive({
-    season,
-    leagueId,
-    leagueName: league.name,
-    rosters: rosterInfo,
-    weeks,
-    pending,
-    scoringSettings: league.scoring_settings,
-  });
+  // The bracket waits for the standings so it can carry the seeds.
+  const [projectedLive, playoffs] = await Promise.all([
+    buildProjectedLive({
+      season,
+      leagueId,
+      leagueName: league.name,
+      rosters: rosterInfo,
+      weeks,
+      pending,
+      scoringSettings: league.scoring_settings,
+    }),
+    includePlayoffs
+      ? fetchPlayoffBracket(leagueId, season, {
+          seedByRoster:
+            standings.weeksCompleted >= weekCount ? seedMap(season, standings) : undefined,
+          liveFromWeek: nflState?.week,
+        }).catch(() => undefined)
+      : Promise.resolve(undefined),
+  ]);
 
   // Projections simulate the weeks that have not happened yet, and a week
   // still being played has not finished happening -- so they run on the
