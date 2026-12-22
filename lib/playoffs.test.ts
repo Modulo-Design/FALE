@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PLAYOFF_FORMAT } from "./config";
 import { buildPlayoffBracket } from "./playoffs";
-import { archivedSeasonStandings } from "./season";
+import { archivedSeasonStandings, completedNflWeek } from "./season";
 import type { SleeperBracketMatchup } from "./sleeper";
 import type { PlayoffBracket, PlayoffMatchupResult } from "./types";
 
@@ -150,4 +150,60 @@ test("before kickoff: nothing is live and no week counts", () => {
   assert.ok(bracket.rounds.filter((m) => !m.isBye).every((m) => m.status === "upcoming"));
   assert.equal(bracket.pointsTally!.liveWeek, undefined);
   assert.ok(bracket.pointsTally!.rows.every((r) => r.weekly.every((p) => p == null)));
+});
+
+test("finished week Sleeper has not processed: decided on the scores, semis re-seeded", () => {
+  // 4v5: 12 wins. 3v6: 1 (the 6 seed) wins. 2v7: 14 wins.
+  const week15 = new Map([...ROSTERS.keys()].map((id) => [id, 100]));
+  week15.set(4, 106.35).set(12, 164.25).set(2, 141.05).set(1, 164).set(14, 160.9).set(11, 93.85);
+  const bracket = buildPlayoffBracket({
+    season: "2026",
+    playoffWeekStart: 15,
+    bracket: LIVE_BRACKET,
+    rosterToGovernor: ROSTERS,
+    weekPointsMaps: [week15, new Map(), new Map()],
+    seedByRoster: SEEDS,
+    completedThroughWeek: 15,
+  });
+  const rounds = byRound(bracket);
+  assert.ok(rounds[0].every((m) => m.status === "final"));
+  // Survivors 1, 2, 5, 6: the 1 seed draws the 6, the 2 draws the 5.
+  assert.deepEqual(
+    rounds[1].map((m) => m.teams.map((t) => t.seed)),
+    [
+      [1, 6],
+      [2, 5],
+    ]
+  );
+  assert.ok(rounds[1].every((m) => m.status === "upcoming"));
+  assert.equal(rounds[2].length, 1);
+  assert.equal(bracket.pointsTally!.liveWeek, undefined);
+  assertConnectorsLineUp(bracket, "settled 2026");
+});
+
+test("a week still being played is not decided early", () => {
+  const week15 = new Map([...ROSTERS.keys()].map((id) => [id, 50 + id]));
+  const bracket = buildPlayoffBracket({
+    season: "2026",
+    playoffWeekStart: 15,
+    bracket: LIVE_BRACKET,
+    rosterToGovernor: ROSTERS,
+    weekPointsMaps: [week15, new Map(), new Map()],
+    seedByRoster: SEEDS,
+    completedThroughWeek: 14,
+  });
+  assert.ok(byRound(bracket)[0].filter((m) => !m.isBye).every((m) => m.status === "live"));
+});
+
+test("completedNflWeek reads Sleeper's NFL state", () => {
+  const state = (week: number, season_type = "regular", season = "2026") => ({
+    season,
+    week,
+    season_type,
+    display_week: week,
+  });
+  assert.equal(completedNflWeek("2026", state(16)), 15);
+  assert.equal(completedNflWeek("2026", state(1, "post")), Number.MAX_SAFE_INTEGER);
+  assert.equal(completedNflWeek("2026", state(16, "regular", "2027")), undefined);
+  assert.equal(completedNflWeek("2026", null), undefined);
 });

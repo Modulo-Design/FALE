@@ -246,6 +246,19 @@ function projectSeason(
   return { ...monteCarlo.run(input), input };
 }
 
+/**
+ * The last NFL week that is over, per Sleeper's `/state/nfl`: the week before
+ * the current one, or every week once the regular season has given way to the
+ * NFL post-season or off-season (whose week numbers restart). Undefined when
+ * the state is unknown or belongs to another season -- the bracket then waits
+ * for Sleeper to decide its games.
+ */
+export function completedNflWeek(season: string, nflState: SleeperNflState | null): number | undefined {
+  if (!nflState || nflState.season !== season) return undefined;
+  if (nflState.season_type !== "regular") return Number.MAX_SAFE_INTEGER;
+  return nflState.week - 1;
+}
+
 /** Playoff seed by roster id, used to rank the beaten semi-finalists. */
 function seedMap(season: string, standings: SeasonStandings): Map<number, number> | undefined {
   const format = PLAYOFF_FORMAT[season];
@@ -407,6 +420,7 @@ export async function fetchSeasonStandings(
           seedByRoster:
             standings.weeksCompleted >= weekCount ? seedMap(season, standings) : undefined,
           liveFromWeek: nflState?.week,
+          completedThroughWeek: completedNflWeek(season, nflState),
         }).catch(() => undefined)
       : Promise.resolve(undefined),
   ]);

@@ -45,6 +45,12 @@ export interface BuildBracketInput {
   weekPointsMaps: Map<number, number>[];
   /** Playoff seed by roster id. Required to determine third place. */
   seedByRoster?: Map<number, number>;
+  /**
+   * The last week the NFL has finished, for a season in progress: games in it
+   * that Sleeper has not decided yet are decided on the scores (`settleBracket`).
+   * Left out for archived seasons, whose brackets Sleeper has long since settled.
+   */
+  completedThroughWeek?: number;
 }
 
 /**
@@ -74,9 +80,140 @@ function isPlacementGame(entry: SleeperBracketMatchup): boolean {
 const weekPlayed = (points: Map<number, number> | undefined) =>
   points != null && [...points.values()].some((p) => p > 0);
 
+export interface SettleBracketInput {
+  playoffWeekStart: number;
+  bracket: SleeperBracketMatchup[];
+  /** Points by roster id, one map per playoff round. */
+  weekPointsMaps: Map<number, number>[];
+  seedByRoster?: Map<number, number>;
+  /** Playoff byes in this season's format. */
+  byes: number;
+  /** The last week the NFL has finished. Rounds after it are left as Sleeper has them. */
+  completedThroughWeek: number;
+}
+
+/**
+ * Sleeper's bracket with every finished round decided, ahead of Sleeper.
+ *
+ * Sleeper only writes a playoff winner once it processes the week, which can
+ * be a day or more after the last game -- until then the site would call a
+ * finished round live and leave the next round empty. So a game in a week the
+ * NFL has finished is decided here on the final scores (a dead heat goes to
+ * the better seed), and once a round is fully decided the next championship
+ * round is filled in by the league's re-seeding rule: the top surviving seed
+ * draws the lowest. Anything Sleeper has already recorded is kept as it is.
+ */
+export function settleBracket(input: SettleBracketInput): SleeperBracketMatchup[] {
+  const { playoffWeekStart, weekPointsMaps, seedByRoster, byes, completedThroughWeek } = input;
+  const entries = input.bracket.map((e) => ({ ...e }));
+  const maxRound = entries.reduce((max, m) => Math.max(max, m.r), 0);
+  const seedOf = (id: number) => seedByRoster?.get(id) ?? Number.MAX_SAFE_INTEGER;
+
+  const winnerByMatch = new Map<number, number>();
+  const loserByMatch = new Map<number, number>();
+  const resolve = (e: SleeperBracketMatchup) => {
+    e.t1 = resolveRosterId(e.t1, e.t1_from, winnerByMatch, loserByMatch);
+    e.t2 = resolveRosterId(e.t2, e.t2_from, winnerByMatch, loserByMatch);
+  };
+  const record = (e: SleeperBracketMatchup) => {
+    if (e.w != null) winnerByMatch.set(e.m, e.w);
+    if (e.l != null) loserByMatch.set(e.m, e.l);
+  };
+
+  const fedForward = new Set<number>();
+  for (const e of entries) {
+    if (isPlacementGame(e)) continue;
+    if (e.t1_from?.w != null) fedForward.add(e.t1_from.w);
+    if (e.t2_from?.w != null) fedForward.add(e.t2_from.w);
+  }
+
+  const round = (r: number) => entries.filter((e) => e.r === r).sort((a, b) => a.m - b.m);
+  const round1Teams = new Set(round(1).flatMap((e) => [e.t1, e.t2]).filter((id): id is number => id != null));
+  // Byes: the top seeds who are not playing round 1.
+  let alive = new Set<number>(
+    [...(seedByRoster ?? [])]
+      .filter(([id, seed]) => seed <= byes && !round1Teams.has(id))
+      .map(([id]) => id)
+  );
+  for (const e of round(2)) {
+    for (const id of [e.t1, e.t2]) if (id != null && !round1Teams.has(id)) alive.add(id);
+  }
+
+  for (let r = 1; r <= maxRound; r++) {
+    const games = round(r);
+    games.forEach(resolve);
+    games.forEach(record);
+
+    const week = playoffWeekStart + r - 1;
+    const points = weekPointsMaps[r - 1];
+    if (week > completedThroughWeek || !weekPlayed(points)) break;
+
+    for (const e of games) {
+      if (e.w != null || e.t1 == null || e.t2 == null) continue;
+      const p1 = points!.get(e.t1) ?? 0;
+      const p2 = points!.get(e.t2) ?? 0;
+      const t1Wins = p1 !== p2 ? p1 > p2 : seedOf(e.t1) <= seedOf(e.t2);
+      e.w = t1Wins ? e.t1 : e.t2;
+      e.l = t1Wins ? e.t2 : e.t1;
+      record(e);
+    }
+
+    // The championship line this round: round 1 entire, then games between survivors.
+    const line =
+      r === 1
+        ? games
+        : games.filter(
+            (e) => !isPlacementGame(e) && e.t1 != null && e.t2 != null && alive.has(e.t1) && alive.has(e.t2)
+          );
+    if (line.length === 0 || line.some((e) => e.w == null)) break;
+    const survivors = new Set(line.map((e) => e.w!));
+    if (r === 1) for (const id of alive) survivors.add(id);
+    alive = survivors;
+
+    // Fill the next round by re-seeding, where Sleeper has not.
+    const next = round(r + 1).filter((e) => !isPlacementGame(e) || e.p === 1);
+    if (!seedByRoster || survivors.size < 2 || next.length === 0) continue;
+    next.forEach(resolve);
+    const ordered = [...survivors].sort((a, b) => seedOf(a) - seedOf(b));
+    const pairings: [number, number][] = [];
+    for (let lo = 0, hi = ordered.length - 1; lo < hi; lo++, hi--) pairings.push([ordered[lo], ordered[hi]]);
+
+    const used = new Set<SleeperBracketMatchup>();
+    const open = next
+      .filter((e) => e.t1 == null && e.t2 == null)
+      .sort((a, b) => Number(fedForward.has(b.m)) - Number(fedForward.has(a.m)) || a.m - b.m);
+    for (const [high, low] of pairings) {
+      const slot =
+        next.find((e) => !used.has(e) && [e.t1, e.t2].some((id) => id === high || id === low)) ??
+        open.find((e) => !used.has(e));
+      if (!slot) break;
+      used.add(slot);
+      if (slot.w != null) continue;
+      slot.t1 = high;
+      slot.t2 = low;
+      slot.t1_from = null;
+      slot.t2_from = null;
+    }
+  }
+
+  return entries;
+}
+
 export function buildPlayoffBracket(input: BuildBracketInput): PlayoffBracket {
-  const { season, playoffWeekStart, bracket, rosterToGovernor, weekPointsMaps, seedByRoster } = input;
+  const { season, playoffWeekStart, rosterToGovernor, weekPointsMaps, seedByRoster, completedThroughWeek } =
+    input;
   const format = PLAYOFF_FORMAT[season];
+  const bracket =
+    completedThroughWeek != null
+      ? settleBracket({
+          playoffWeekStart,
+          bracket: input.bracket,
+          weekPointsMaps,
+          seedByRoster,
+          byes: format?.byes ?? 0,
+          completedThroughWeek,
+        })
+      : input.bracket;
 
   if (bracket.length === 0) {
     return {
@@ -363,6 +500,8 @@ export interface FetchBracketOptions {
   seedByRoster?: Map<number, number>;
   /** The NFL week in progress: it and every later week are fetched at the live cache. */
   liveFromWeek?: number;
+  /** The last week the NFL has finished; see `BuildBracketInput.completedThroughWeek`. */
+  completedThroughWeek?: number;
 }
 
 export async function fetchPlayoffBracket(
@@ -370,7 +509,7 @@ export async function fetchPlayoffBracket(
   season: string,
   options: FetchBracketOptions = {}
 ): Promise<PlayoffBracket> {
-  const { seedByRoster, liveFromWeek } = options;
+  const { seedByRoster, liveFromWeek, completedThroughWeek } = options;
   const [league, rosters, users, bracket] = await Promise.all([
     getLeague(leagueId),
     getRosters(leagueId),
@@ -430,5 +569,6 @@ export async function fetchPlayoffBracket(
     rosterToGovernor: new Map(rosterToGovernor),
     weekPointsMaps,
     seedByRoster,
+    completedThroughWeek,
   });
 }
