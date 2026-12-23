@@ -62,8 +62,6 @@ export default function PlayoffPointsRace({ tally, complete, awardsPick }: Props
   // A tie at the top is shared until someone separates.
   const leaders = leader ? eligible.filter((r) => r.total === leader.total) : [];
   const rankOf = new Map(eligible.map((r, i) => [r.rosterId, i + 1]));
-  // Already sorted by total, like the contenders above them.
-  const playoffTeams = rows.filter((r) => r.inPlayoffs);
 
   const firstWeek = weeks[0];
   const lastWeek = weeks[weeks.length - 1];
@@ -81,7 +79,7 @@ export default function PlayoffPointsRace({ tally, complete, awardsPick }: Props
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
         Total points over the playoff weeks. The highest-scoring team that missed the playoffs
         earns the compensatory <span className="font-semibold">2.15</span> pick in the rookie
-        draft. Playoff teams are listed below for reference.
+        draft. Playoff teams and teams that tanked are greyed out and unranked: they are not eligible.
       </p>
 
       {leader && (
@@ -136,7 +134,7 @@ export default function PlayoffPointsRace({ tally, complete, awardsPick }: Props
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-            {contenders.map((row) => {
+            {rows.map((row) => {
               const isLeader = leaders.some((l) => l.rosterId === row.rosterId);
               return (
                 <tr
@@ -144,7 +142,7 @@ export default function PlayoffPointsRace({ tally, complete, awardsPick }: Props
                   className={
                     isLeader
                       ? "bg-emerald-50/70 dark:bg-emerald-900/15"
-                      : row.tanking
+                      : row.tanking || row.inPlayoffs
                         ? "text-gray-400 dark:text-gray-500"
                         : "text-gray-800 dark:text-gray-200"
                   }
@@ -166,36 +164,17 @@ export default function PlayoffPointsRace({ tally, complete, awardsPick }: Props
                         Tanking · ineligible
                       </span>
                     )}
+                    {row.inPlayoffs && (
+                      <span className="ml-2 rounded border border-gray-200 dark:border-gray-700 px-1.5 py-px text-[10px] uppercase tracking-wide">
+                        {row.seed != null ? `Playoffs · ${row.seed} seed` : "Playoffs"}
+                      </span>
+                    )}
                   </td>
                   <WeekCells row={row} weeks={weeks} liveWeek={liveWeek} anyPlayed={anyPlayed} />
                 </tr>
               );
             })}
           </tbody>
-          {playoffTeams.length > 0 && (
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800 border-t-2 border-gray-200 dark:border-gray-700">
-              <tr className="bg-gray-50 dark:bg-gray-800/60">
-                <td
-                  colSpan={weeks.length + 3}
-                  className="px-2 sm:px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400"
-                >
-                  Playoff teams · not eligible
-                </td>
-              </tr>
-              {playoffTeams.map((row) => (
-                <tr key={row.rosterId} className="text-gray-400 dark:text-gray-500">
-                  <td className="px-2 sm:px-3 py-2" />
-                  <td className="px-2 sm:px-3 py-2 whitespace-nowrap">
-                    {row.governorName}
-                    {row.seed != null && (
-                      <span className="ml-2 text-[10px] uppercase tracking-wide">{row.seed} seed</span>
-                    )}
-                  </td>
-                  <WeekCells row={row} weeks={weeks} liveWeek={liveWeek} anyPlayed={anyPlayed} />
-                </tr>
-              ))}
-            </tbody>
-          )}
         </table>
       </div>
       <p className="mt-2 text-[11px] text-gray-400 dark:text-gray-500">
