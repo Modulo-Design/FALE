@@ -185,6 +185,11 @@ export interface PlayoffPointsRow {
   governorName: string;
   /** In the playoff field. Everyone else is in the race for the compensatory pick. */
   inPlayoffs: boolean;
+  /**
+   * Tanking at the end of the regular season (`detectTanking`), which rules a
+   * team out of the compensatory pick. Only set for `CURRENT_SEASON`.
+   */
+  tanking?: boolean;
   seed?: number;
   /** Points per playoff week, in `PlayoffPointsTally.weeks` order; null until the week is played. */
   weekly: (number | null)[];

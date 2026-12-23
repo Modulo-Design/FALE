@@ -53,14 +53,17 @@ export default function PlayoffPointsRace({ tally, complete, awardsPick }: Props
   const { weeks, liveWeek, rows } = tally;
   const anyPlayed = rows.some((r) => r.weekly.some((p) => p != null));
   const contenders = rows.filter((r) => !r.inPlayoffs);
-  const leader = anyPlayed && awardsPick ? contenders[0] : undefined;
-  const runnerUp = contenders[1];
+  // Teams that tanked the end of the regular season stay in the table, greyed
+  // out, but cannot win the pick.
+  const eligible = contenders.filter((r) => !r.tanking);
+  const anyTanking = contenders.length > eligible.length;
+  const leader = anyPlayed && awardsPick ? eligible[0] : undefined;
+  const runnerUp = eligible[1];
   // A tie at the top is shared until someone separates.
-  const leaders = leader ? contenders.filter((r) => r.total === leader.total) : [];
-  const rankOf = new Map(contenders.map((r, i) => [r.rosterId, i + 1]));
-  const playoffTeams = rows
-    .filter((r) => r.inPlayoffs)
-    .sort((a, b) => (a.seed ?? 99) - (b.seed ?? 99) || b.total - a.total);
+  const leaders = leader ? eligible.filter((r) => r.total === leader.total) : [];
+  const rankOf = new Map(eligible.map((r, i) => [r.rosterId, i + 1]));
+  // Already sorted by total, like the contenders above them.
+  const playoffTeams = rows.filter((r) => r.inPlayoffs);
 
   const firstWeek = weeks[0];
   const lastWeek = weeks[weeks.length - 1];
@@ -78,7 +81,7 @@ export default function PlayoffPointsRace({ tally, complete, awardsPick }: Props
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
         Total points over the playoff weeks. The highest-scoring team that missed the playoffs
         earns the compensatory <span className="font-semibold">2.15</span> pick in the rookie
-        draft. Playoff teams are listed below for reference, by seed.
+        draft. Playoff teams are listed below for reference.
       </p>
 
       {leader && (
@@ -98,6 +101,11 @@ export default function PlayoffPointsRace({ tally, complete, awardsPick }: Props
             <span className="text-emerald-700 dark:text-emerald-300">
               {" "}
               · {fmt(leader.total - runnerUp.total)} ahead of {runnerUp.governorName}
+            </span>
+          )}
+          {anyTanking && (
+            <span className="block text-xs text-emerald-700/80 dark:text-emerald-300/80 mt-0.5">
+              Teams that tanked the end of the regular season are not eligible.
             </span>
           )}
           {liveWeek != null && (
@@ -136,7 +144,9 @@ export default function PlayoffPointsRace({ tally, complete, awardsPick }: Props
                   className={
                     isLeader
                       ? "bg-emerald-50/70 dark:bg-emerald-900/15"
-                      : "text-gray-800 dark:text-gray-200"
+                      : row.tanking
+                        ? "text-gray-400 dark:text-gray-500"
+                        : "text-gray-800 dark:text-gray-200"
                   }
                 >
                   <td className="px-2 sm:px-3 py-2 tabular-nums text-gray-500 dark:text-gray-400">
@@ -149,6 +159,11 @@ export default function PlayoffPointsRace({ tally, complete, awardsPick }: Props
                     {isLeader && (
                       <span className="ml-2 rounded bg-emerald-600 px-1.5 py-px text-[10px] font-bold text-white">
                         2.15
+                      </span>
+                    )}
+                    {row.tanking && (
+                      <span className="ml-2 rounded border border-gray-200 dark:border-gray-700 px-1.5 py-px text-[10px] uppercase tracking-wide">
+                        Tanking · ineligible
                       </span>
                     )}
                   </td>
@@ -169,8 +184,13 @@ export default function PlayoffPointsRace({ tally, complete, awardsPick }: Props
               </tr>
               {playoffTeams.map((row) => (
                 <tr key={row.rosterId} className="text-gray-400 dark:text-gray-500">
-                  <td className="px-2 sm:px-3 py-2 text-[11px] tabular-nums">{row.seed}</td>
-                  <td className="px-2 sm:px-3 py-2 whitespace-nowrap">{row.governorName}</td>
+                  <td className="px-2 sm:px-3 py-2" />
+                  <td className="px-2 sm:px-3 py-2 whitespace-nowrap">
+                    {row.governorName}
+                    {row.seed != null && (
+                      <span className="ml-2 text-[10px] uppercase tracking-wide">{row.seed} seed</span>
+                    )}
+                  </td>
                   <WeekCells row={row} weeks={weeks} liveWeek={liveWeek} anyPlayed={anyPlayed} />
                 </tr>
               ))}

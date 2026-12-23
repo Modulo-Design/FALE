@@ -15,7 +15,7 @@ import {
 import { resolveGovernor } from "./governors";
 import { projectPendingWeeks } from "./live-projections";
 import { buildPlayoffBracket, fetchPlayoffBracket } from "./playoffs";
-import { monteCarlo } from "./projections";
+import { detectTanking, monteCarlo } from "./projections";
 import { seedPlayoffField } from "./seeding";
 import {
   LIVE_REVALIDATE,
@@ -29,6 +29,7 @@ import {
 } from "./sleeper";
 import { restrictStandings } from "./standings-view";
 import type {
+  PlayoffBracket,
   LiveStatus,
   ProjectedLiveStandings,
   ProjectionInput,
@@ -246,6 +247,33 @@ function projectSeason(
   return { ...monteCarlo.run(input), input };
 }
 
+/**
+ * Flag the teams that tanked the end of the regular season in the playoff
+ * points tally: they are not eligible for the compensatory 2.15 pick. Uses the
+ * same rule as the projections (`detectTanking`), on regular-season scores.
+ */
+function markTanking(playoffs: PlayoffBracket, standings: SeasonStandings): PlayoffBracket {
+  if (!playoffs.pointsTally) return playoffs;
+  const tanking = detectTanking(
+    standings.teams.map((team) => ({
+      rosterId: team.rosterId,
+      governorName: team.governorName,
+      currentVP: team.totalVP,
+      currentPoints: team.totalPoints,
+      weeklyScores: team.weeklyResults.map((r) => r.points),
+    }))
+  );
+  return {
+    ...playoffs,
+    pointsTally: {
+      ...playoffs.pointsTally,
+      rows: playoffs.pointsTally.rows.map((row) =>
+        tanking.has(row.rosterId) ? { ...row, tanking: true } : row
+      ),
+    },
+  };
+}
+
 /** Playoff seed by roster id, used to rank the beaten semi-finalists. */
 function seedMap(season: string, standings: SeasonStandings): Map<number, number> | undefined {
   const format = PLAYOFF_FORMAT[season];
@@ -411,6 +439,9 @@ export async function fetchSeasonStandings(
       : Promise.resolve(undefined),
   ]);
 
+  const playoffsWithTanking =
+    playoffs && standings.weeksCompleted >= weekCount ? markTanking(playoffs, standings) : playoffs;
+
   // Projections simulate the weeks that have not happened yet, and a week
   // still being played has not finished happening -- so they run on the
   // final-only standings and treat the live week as a fixture to simulate.
@@ -427,7 +458,7 @@ export async function fetchSeasonStandings(
   return {
     ...standings,
     teams,
-    playoffs,
+    playoffs: playoffsWithTanking,
     projections,
     pendingWeeks: pending,
     liveStatus,
